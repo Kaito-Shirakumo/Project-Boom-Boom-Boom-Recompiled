@@ -1,0 +1,11 @@
+{
+  "$schema": "https://recomp.fyi",
+  "game": "Sonic Boom: Rise of Lyric",
+  "wikidata": "Q16267580",
+  "system": "WiiU",
+  "type": "recomp",
+  "status": "playable",
+  "targets": ["Windows"],
+  "maintainers": ["Kaito-Shirakumo"],
+  "notes": "Playable Windows x64 prototype based on ZeldaWWHDRecomp, created in spare time with ChatGPT Codex."
+}
