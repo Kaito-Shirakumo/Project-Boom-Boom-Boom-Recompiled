@@ -4508,7 +4508,8 @@ def resolve_disc_keys(image, req, info_reader=None, file_reader=None):
 
 def gui_main(args):
     from sonic_setup import wizard
-    return wizard(PKG, args.data_dir or os.path.join(PKG, "data-sonic"), Protocol().emit)
+    data = args.data_dir or os.environ.get("RECOMPLAUNCHER_DATA") or os.path.join(PKG, "data-sonic")
+    return wizard(PKG, data, Protocol().emit)
 
 
 if __name__ == "__main__":

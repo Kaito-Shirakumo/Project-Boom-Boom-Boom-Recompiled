@@ -10,12 +10,16 @@
 std::string bundled_python(const std::string& pkg);
 bool have_bundled_python(const std::string& pkg);
 
+// Runs a program (path first) to its end without a console window. Its exit code, or -1 when it could not start.
+int run_hidden(const std::vector<std::string>& args);
+
 // one argument for CreateProcess's command line (the rules CommandLineToArgvW and the C runtime parse)
 std::wstring quote_arg(const std::wstring& a);
 
 // "Sonic Boom Rise of Lyric Recompiled.exe --console-setup ARGS" (tools\Setup in a console window.bat): runs setup.py ARGS with the
 // bundled Python in the console the program was started from and returns setup.py's exit code (1 when the
 // release folder or its Python is missing).
-int console_setup(const std::string& pkg, const std::vector<std::string>& args);
+// script: another one in tools\installer (--prepare: sonic_setup.py).
+int console_setup(const std::string& pkg, const std::vector<std::string>& args, const std::string& script = "setup.py");
 
 #endif

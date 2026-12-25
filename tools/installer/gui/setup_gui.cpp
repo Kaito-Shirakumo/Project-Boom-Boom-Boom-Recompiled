@@ -23,6 +23,11 @@
 //   --console-setup ARGS (Windows, first argument only) the setup in the console window this program was
 //                        started from: run setup.py ARGS with the bundled Python, exit with its exit code
 //                        (tools\Setup in a console window.bat)
+//   --prepare --game DIR (Windows, --prepare first) check the Loadiine folder and install without a window, with
+//                        "progress <0-1> <text>" lines on stdout (sonic_setup.py prepare)
+//   --game DIR           (Windows) play from this Loadiine folder without a window of our own; the exit code is the
+//                        game's, or kBadGame / kCannotStart
+// RECOMPLAUNCHER_DATA (set by RecompLauncher) names the folder for everything the setup and the game write.
 // With SDL_VIDEO_DRIVER=offscreen the window is never shown (software rendering).
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -33,6 +38,7 @@
 #include <cctype>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -356,11 +362,19 @@ static std::string g_exe, g_game_dir, g_data_dir;  // set when the game is ready
 static std::wstring session_log;
 static void launcher_log(const char* line, bool start=false) {
     if (start) {
-        wchar_t exe[32768];
-        DWORD n=GetModuleFileNameW(nullptr,exe,32768);
-        if (!n || n>=32768) return;
-        session_log.assign(exe,n);
-        session_log.resize(session_log.find_last_of(L"\\/")+1);
+        if (const wchar_t* data=_wgetenv(L"RECOMPLAUNCHER_DATA"); data && *data) {
+            session_log=data;
+            CreateDirectoryW(session_log.c_str(),nullptr);
+            session_log+=L"\\logs";
+            CreateDirectoryW(session_log.c_str(),nullptr);
+            session_log+=L"\\";
+        } else {
+            wchar_t exe[32768];
+            DWORD n=GetModuleFileNameW(nullptr,exe,32768);
+            if (!n || n>=32768) return;
+            session_log.assign(exe,n);
+            session_log.resize(session_log.find_last_of(L"\\/")+1);
+        }
         session_log+=L"latest.log";
     }
     if (FILE* f=_wfopen(session_log.c_str(),start ? L"wb" : L"ab")) {
@@ -377,7 +391,8 @@ static std::vector<std::string> g_game_args;         // game options from this p
 
 // Replaces this process with the game (macOS, Linux; the Dock keeps showing "Sonic Boom: Rise of Lyric Recompiled") or starts
 // it and returns (Windows). The game runs in the data folder (its crash logs go to data/captures).
-static bool launch_game() {
+// exit_code (Windows): wait for the game to close and store its exit code.
+static bool launch_game(unsigned long* exit_code = nullptr) {
     std::string save = g_data_dir + "/save";
     std::vector<std::string> args = {g_exe, "--game", g_game_dir, "--save", save};
     args.insert(args.end(), g_game_args.begin(), g_game_args.end());
@@ -421,9 +436,14 @@ static bool launch_game() {
         CloseHandle(pi.hThread);
     }
 #endif
+    if (exit_code) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, exit_code);
+    }
     CloseHandle(pi.hProcess);
     return true;
 #else
+    (void)exit_code;
     if (chdir(g_data_dir.c_str()) != 0) return false;
     std::vector<char*> argv;
     for (auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
@@ -1722,6 +1742,7 @@ static std::string data_dir_of(const std::string& pkg, const std::vector<std::st
         if (s == "--data-dir" && i + 1 < passthru.size() && !passthru[i + 1].empty()) return passthru[i + 1];
         if (s.rfind("--data-dir=", 0) == 0 && s.size() > strlen("--data-dir=")) return s.substr(strlen("--data-dir="));
     }
+    if (const char* data = SDL_getenv("RECOMPLAUNCHER_DATA"); data && *data) return data;
     if (pkg_is_portable(pkg)) return pkg + "data-sonic";
 #if defined(__APPLE__)
     const char* home = SDL_getenv("HOME");
@@ -1971,6 +1992,29 @@ static bool game_ready(const std::string& pkg, const std::vector<std::string>& p
     return true;
 }
 
+#if defined(_WIN32) && defined(SONIC_BOOM)
+// --game: start the game from this Loadiine folder, without a window of our own. Set up first when it is not yet.
+constexpr int kBadGame = 20, kCannotStart = 21;  // recomplauncher.json explains them (exit_codes)
+static int play_game(const std::string& game, const std::vector<std::string>& passthru) {
+    const std::string pkg = find_package().pkg;
+    if (pkg.empty() || !have_bundled_python(pkg)) return kCannotStart;
+    const std::string script = pkg + "tools\\installer\\sonic_setup.py";
+    std::error_code ec;
+    auto path = [](const std::string& u) { return std::filesystem::path(std::u8string(u.begin(), u.end())); };
+    if (!game_ready(pkg, passthru) || !std::filesystem::equivalent(path(g_game_dir), path(game), ec)) {
+        launcher_log("Setting up the game folder");
+        if (run_hidden({bundled_python(pkg), "-X", "utf8", script, "--prepare", "--game=" + game,
+                        "--data-dir=" + data_dir_of(pkg, passthru)}) != 0 || !game_ready(pkg, passthru)) {
+            launcher_log("The game folder could not be set up");
+            return kBadGame;
+        }
+    }
+    if (run_hidden({bundled_python(pkg), "-X", "utf8", script, g_game_dir}) != 0) return kBadGame;  // check_game_metadata
+    unsigned long code = 0;
+    return launch_game(&code) ? int(code) : kCannotStart;
+}
+#endif
+
 // after the hello checks (and the .data notice, when there is one): start setup.py
 static void begin_setup() {
 #ifdef __APPLE__
@@ -1983,6 +2027,12 @@ static void begin_setup() {
 
 int main(int argc, char** argv) {
 #if defined(_WIN32) && defined(SONIC_BOOM)
+    if (argc > 1 && !strcmp(argv[1], "--prepare")) {
+        const std::string pkg = find_package().pkg;
+        std::vector<std::string> args(argv + 1, argv + argc);
+        args.push_back("--data-dir=" + data_dir_of(pkg, args));
+        return console_setup(pkg, args, "sonic_setup.py");
+    }
     launcher_log("Sonic Boom: Rise of Lyric Recompiled",true);
 #endif
 #ifdef _WIN32
@@ -1990,7 +2040,7 @@ int main(int argc, char** argv) {
         return console_setup(find_package().pkg, std::vector<std::string>(argv + 2, argv + argc));
     }
 #endif
-    std::string automate;
+    std::string automate, game;
     bool want_setup = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -1998,6 +2048,10 @@ int main(int argc, char** argv) {
         else if (a == "--screenshots" && i + 1 < argc) A.shots_dir = argv[++i];
         else if (a == "--self-test") A.self_test = true;
         else if (a == "--setup") want_setup = true;
+#if defined(_WIN32) && defined(SONIC_BOOM)
+        else if (a == "--game" && i + 1 < argc) game = argv[++i];
+        else if (a.rfind("--game=", 0) == 0) game = a.substr(strlen("--game="));
+#endif
         else if (a.rfind("-psn_", 0) == 0) continue;  // macOS Finder's process serial number
         else if (a == "--") {  // the rest is for the game, as it is
             A.passthru.insert(A.passthru.end(), argv + i, argv + argc);
@@ -2021,6 +2075,10 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+
+#if defined(_WIN32) && defined(SONIC_BOOM)
+    if (!game.empty()) return play_game(game, A.passthru);
+#endif
 
     // prepared already: start the game right away, no window of our own (Shift / --setup: the setup)
     if (!want_setup && automate.empty() && !A.self_test && !shift_held()) {
