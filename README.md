@@ -1,5 +1,7 @@
 # Project-Boom-Boom-Boom-Recompiled (Sonic Boom: Rise of Lyric Recompiled — Windows x64 Prototype v0.1.0)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 An experimental native Windows x64 static recompilation prototype of **Sonic Boom: Rise of Lyric** (Wii U), created in my free time out of boredom with the assistance of **ChatGPT Codex**, and based directly on [**ZeldaWWHDRecomp**](https://github.com "ZeldaWWHDRecomp GitHub").
 
 https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
