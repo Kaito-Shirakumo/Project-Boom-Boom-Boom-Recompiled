@@ -1,0 +1,129 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Sonic Boom: Rise of Lyric Recompiled",
+  "repo": "Kaito-Shirakumo/Project-Boom-Boom-Boom-Recompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Sonic Boom: Rise of Lyric folder (European version) with code, content and meta",
+      "help": "Your own extracted Wii U copy (Loadiine format) with the official v1.1.0 update merged in, without the DLC. The game plays from this folder, so keep it where it is.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "meta/meta.xml" }
+    }
+  ],
+  "prepare": {
+    "program": ["Sonic Boom Rise of Lyric Recompiled.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Checks your game folder and installs the game",
+    "done": ["{data}/install.json"]
+  },
+  "start": {
+    "program": ["Sonic Boom Rise of Lyric Recompiled.exe"],
+    "args": ["--game={input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/user/settings.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window",
+      "group": "Display",
+      "help": "F11 switches while you play.",
+      "choices": [
+        { "label": "Windowed", "set": { "tvFullScreen": "0" } },
+        { "label": "Full screen", "set": { "tvFullScreen": "1" } }
+      ],
+      "defaults": { "tvFullScreen": "0" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Display",
+      "help": "What the game draws at. 720p is the console's own.",
+      "choices": [
+        { "label": "720p", "set": { "resScale": "1" } },
+        { "label": "1080p", "set": { "resScale": "1.5" } },
+        { "label": "1440p", "set": { "resScale": "2" } },
+        { "label": "4K", "set": { "resScale": "3" } }
+      ],
+      "defaults": { "resScale": "1" }
+    },
+    {
+      "id": "framerate",
+      "label": "Frame Rate",
+      "group": "Display",
+      "help": "The game itself runs at 30. Higher rates blend frames in between.",
+      "choices": [
+        { "label": "Same as your display", "set": { "sonicOutput": "0" } },
+        { "label": "30 fps", "set": { "sonicOutput": "30" } },
+        { "label": "40 fps", "set": { "sonicOutput": "40" } },
+        { "label": "60 fps", "set": { "sonicOutput": "60" } },
+        { "label": "90 fps", "set": { "sonicOutput": "90" } },
+        { "label": "120 fps", "set": { "sonicOutput": "120" } },
+        { "label": "144 fps", "set": { "sonicOutput": "144" } },
+        { "label": "240 fps", "set": { "sonicOutput": "240" } }
+      ],
+      "defaults": { "sonicOutput": "0" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Display",
+      "help": "Low latency and Off need a graphics driver that offers them.",
+      "choices": [
+        { "label": "On", "set": { "vkPresentMode": "0" } },
+        { "label": "Low latency", "set": { "vkPresentMode": "1" } },
+        { "label": "Off (may tear)", "set": { "vkPresentMode": "2" } }
+      ],
+      "defaults": { "vkPresentMode": "0" }
+    },
+    {
+      "id": "fxaa",
+      "label": "Edge Smoothing (FXAA)",
+      "group": "Effects",
+      "choices": [
+        { "label": "Off", "set": { "fxaa": "0" } },
+        { "label": "On", "set": { "fxaa": "1" } }
+      ],
+      "defaults": { "fxaa": "0" }
+    },
+    {
+      "id": "anisotropic",
+      "label": "16x Anisotropic Filtering",
+      "group": "Effects",
+      "help": "Sharper ground and walls at an angle.",
+      "choices": [
+        { "label": "Off", "set": { "aniso": "0" } },
+        { "label": "On", "set": { "aniso": "1" } }
+      ],
+      "defaults": { "aniso": "0" }
+    },
+    {
+      "id": "prompts",
+      "label": "Button Prompts",
+      "group": "Controls",
+      "choices": [
+        { "label": "Match the controller", "set": { "buttonPrompts": "0" } },
+        { "label": "Nintendo (Wii U)", "set": { "buttonPrompts": "1" } },
+        { "label": "PlayStation", "set": { "buttonPrompts": "2" } },
+        { "label": "Xbox", "set": { "buttonPrompts": "3" } }
+      ],
+      "defaults": { "buttonPrompts": "0" }
+    }
+  ],
+  "saves": ["{data}/save", "{data}/user/settings.ini", "{data}/user/controls.json"],
+  "folders": {
+    "saves": [{ "path": "{data}/save" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "exit_codes": {
+    "20": "It couldn't play from your game folder. Check that the folder is still there, is the European version and has the v1.1.0 update merged in, then set the game up again.",
+    "21": "Some of the game's own files are missing. Reinstall it."
+  }
+}

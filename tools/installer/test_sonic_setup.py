@@ -1,12 +1,16 @@
 """Run with python tools/installer/test_sonic_setup.py."""
+import contextlib
 import hashlib
+import io
+import json
+import os
 from pathlib import Path
 import tempfile
 import shutil
 import uuid
 import unittest
 
-from sonic_setup import validate
+from sonic_setup import EXE, install, prepare, validate
 
 
 class LoadiineTests(unittest.TestCase):
@@ -78,6 +82,65 @@ class LoadiineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(self.root, self.digest)
             hidden.rename(part)
+
+
+@unittest.skipUnless(os.name == "nt", "the Sonic build is for Windows")
+class PrepareTests(unittest.TestCase):
+    metadata = LoadiineTests.metadata
+
+    def setUp(self):
+        LoadiineTests.setUp(self)
+        self.pkg = self.root / "pkg"
+        self.data = self.root / "data folder"
+        for name, text in (("sdk/manifest.json", '{"version": "v1"}'), ("sdk/sonic/rpx.sha256", self.digest),
+                           ("sdk/sonic/" + EXE, "runtime"), ("sdk/sonic/runtime/assets/sci/language.txt", "en")):
+            (self.pkg / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.pkg / name).write_text(text)
+
+    def run_prepare(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = prepare(self.pkg, self.data, str(self.root))
+        return code, out.getvalue().splitlines()
+
+    def test_prepare(self):
+        code, lines = self.run_prepare()
+        self.assertEqual((code, lines[-1]), (0, "progress 1 Ready to play"))
+        self.assertTrue(all(line.startswith("progress ") for line in lines))
+        state = json.loads((self.data / "install.json").read_text())
+        self.assertEqual(state, dict(version="v1", exe=EXE, game_dir=str(self.root.resolve()), title_id="0005000010177800"))
+        self.assertEqual((self.data / EXE).read_text(), "runtime")
+        self.assertEqual(self.run_prepare()[1][-1], "progress 1 Already set up")
+        # same version number, another runtime: a new release
+        (self.pkg / "sdk/sonic" / EXE).write_text("newer runtime")
+        self.assertEqual(self.run_prepare()[1][-1], "progress 1 Ready to play")
+        self.assertEqual((self.data / EXE).read_text(), "newer runtime")
+
+    def test_matches_wizard_install(self):
+        install(self.pkg / "sdk/sonic", self.data, self.root.resolve(), "0005000010177800", "v1")
+        self.assertEqual(self.run_prepare()[1][-1], "progress 1 Already set up")
+
+    def test_wrong_input(self):
+        self.metadata("0005000010177800", "0")
+        code, lines = self.run_prepare()
+        self.assertEqual(code, 1)
+        self.assertRegex(lines[-1], "^wrong-input game .*title_version 16")
+        self.assertFalse(self.data.exists())
+
+    def test_cancelled_run(self):
+        stale = self.data / "bin" / (uuid.uuid4().hex + ".tmp")
+        stale.parent.mkdir(parents=True)
+        stale.write_text("partial")
+        (self.data / "setup.lock").touch()
+        self.assertEqual(self.run_prepare()[0], 0)
+        self.assertFalse(stale.exists())
+
+    def test_running_twice(self):
+        import msvcrt
+        self.data.mkdir()
+        with open(self.data / "setup.lock", "wb") as lock:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            self.assertEqual(self.run_prepare()[0], 1)
 
 
 if __name__ == "__main__":

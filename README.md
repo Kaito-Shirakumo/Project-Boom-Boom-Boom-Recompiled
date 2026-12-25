@@ -1,5 +1,7 @@
 # Project-Boom-Boom-Boom-Recompiled (Sonic Boom: Rise of Lyric Recompiled — Windows x64 Prototype v0.1.0)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 An experimental native Windows x64 static recompilation prototype of **Sonic Boom: Rise of Lyric** (Wii U), created in my free time out of boredom with the assistance of **ChatGPT Codex**, and based directly on [**ZeldaWWHDRecomp**](https://github.com "ZeldaWWHDRecomp GitHub").
 
 https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
@@ -23,6 +25,9 @@ https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp
 2. Launch **`Sonic Boom Rise of Lyric Recompiled.exe`**.
 3. In the setup wizard, select your own legally dumped, extracted Loadiine folder of **Sonic Boom: Rise of Lyric** (with the official `v1.1.0` / `title_version 16` update merged into `code`, `content`, and `meta`).
 4. Press **`F1`** anytime in-game to open the settings overlay (Resolution, Frame Interpolation, Audio, Controls).
+
+### Setup without a window
+`"Sonic Boom Rise of Lyric Recompiled.exe" --prepare --game=<folder>` checks your Loadiine folder and installs the game without opening the setup wizard, and prints `progress <0-1> <text>` lines. `--game=<folder>` alone starts the game from that folder. When `RECOMPLAUNCHER_DATA` names a folder, everything the game writes (saves, settings, shader caches, logs) goes there instead of `data-sonic`.
 
 ## Known Issues (Prototype v0.1.0)
 * This is an early playable prototype; occasional CryEngine shadow pop-in or minor graphics bugs still occur and may be refined in future updates.
