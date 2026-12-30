@@ -7,12 +7,14 @@
 #include "../runtime.h"
 #include "../overlay/hostui.h"
 #include "../write_watch.h"
+#include "free_index.h"
 
 namespace {
 
 struct ExpHeap {
     uint32_t start, end;                 // managed range
     std::map<uint32_t, uint32_t> free;   // addr -> size
+    FreeIndex index;                     // the same blocks, for alloc's search
     std::map<uint32_t, uint32_t> used;   // user addr -> (block start) ; size in used_size
     std::unordered_map<uint32_t, std::pair<uint32_t, uint32_t>> blocks;  // user addr -> {block start, block size}
 
@@ -22,6 +24,12 @@ struct ExpHeap {
         free.clear();
         blocks.clear();
         free[s] = e - s;
+        reindex();
+    }
+
+    void reindex() {
+        index.clear();
+        for (auto& [a, n] : free) index.set(a, n);
     }
 
     uint32_t alloc(uint32_t size, int32_t align) {
@@ -30,33 +38,21 @@ struct ExpHeap {
         bool from_top = align < 0;
         uint32_t a = (uint32_t)(align < 0 ? -align : align);
         if (a < 4) a = 4;
-        if (!from_top) {
-            for (auto it = free.begin(); it != free.end(); ++it) {
-                uint32_t bs = it->first, bsz = it->second;
-                uint32_t user = (bs + a - 1) & ~(a - 1);
-                if (user + size > bs + bsz) continue;
-                take(it, user, size);
-                return user;
-            }
-        } else {
-            for (auto it = free.rbegin(); it != free.rend(); ++it) {
-                uint32_t bs = it->first, bsz = it->second;
-                if (bsz < size) continue;
-                uint32_t user = (bs + bsz - size) & ~(a - 1);
-                if (user < bs) continue;
-                take(std::prev(it.base()), user, size);
-                return user;
-            }
-        }
-        return 0;
+        uint32_t at;
+        if (!index.find(size, a, from_top, at)) return 0;
+        auto it = free.find(at);
+        uint32_t user = from_top ? (at + it->second - size) & ~(a - 1) : (at + a - 1) & ~(a - 1);
+        take(it, user, size);
+        return user;
     }
 
     void take(std::map<uint32_t, uint32_t>::iterator it, uint32_t user, uint32_t size) {
         uint32_t bs = it->first, bsz = it->second;
         free.erase(it);
-        if (user > bs) free[bs] = user - bs;
+        index.erase(bs);
+        if (user > bs) { free[bs] = user - bs; index.set(bs, user - bs); }
         uint32_t tail = bs + bsz - (user + size);
-        if (tail) free[user + size] = tail;
+        if (tail) { free[user + size] = tail; index.set(user + size, tail); }
         blocks[user] = {user, size};
     }
 
@@ -78,8 +74,10 @@ struct ExpHeap {
         auto nx = std::next(n);
         if (nx != free.end() && n->first + n->second == nx->first) {
             n->second += nx->second;
+            index.erase(nx->first);
             free.erase(nx);
         }
+        index.set(n->first, n->second);
         return true;
     }
 
@@ -364,6 +362,7 @@ void mem_ss_load(ss::Reader& r) {
             uint32_t a = r.u32();
             h->free[a] = r.u32();
         }
+        h->reindex();
         uint32_t nb = r.u32();
         for (uint32_t j = 0; j < nb && r.ok; j++) {
             uint32_t u = r.u32(), s = r.u32(), z = r.u32();

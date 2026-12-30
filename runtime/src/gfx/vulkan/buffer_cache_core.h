@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -58,7 +59,7 @@ class RangeAllocator {
   }
   uint64_t allocate(uint64_t size) {
     if (!size) return kFail;
-    auto it = bySize_.lower_bound(size);
+    auto it = bySize_.lower_bound({size, 0});
     if (it == bySize_.end()) return kFail;
     const uint64_t length = it->first, offset = it->second;
     bySize_.erase(it);
@@ -94,15 +95,11 @@ class RangeAllocator {
  private:
   void insert(uint64_t offset, uint64_t size) {
     byOffset_[offset] = size;
-    bySize_.emplace(size, offset);
+    bySize_.insert({size, offset});
   }
-  void erase_size(uint64_t size, uint64_t offset) {
-    auto [a, b] = bySize_.equal_range(size);
-    for (; a != b; ++a)
-      if (a->second == offset) { bySize_.erase(a); return; }
-  }
+  void erase_size(uint64_t size, uint64_t offset) { bySize_.erase({size, offset}); }
   std::map<uint64_t, uint64_t> byOffset_;
-  std::multimap<uint64_t, uint64_t> bySize_;
+  std::set<std::pair<uint64_t, uint64_t>> bySize_;  // {size, offset}: many free ranges have the same size
   uint64_t capacity_ = 0, used_ = 0;
 };
 
@@ -176,6 +173,8 @@ class Cache {
   static constexpr uint32_t kChurnLimit = 3, kChurnFrames = 4;
   static constexpr uint64_t kFirstBackoff = 64, kMaxBackoff = 2048;
   static constexpr uint64_t kIdleFrames = 1800;  // evicted after this many frames without use
+  static constexpr uint64_t kOverFrames = 120, kPressureFrames = 8;  // the same, when short of memory
+  static constexpr size_t kSweep = 512, kSweepOver = 4096;           // hash buckets end_frame looks at
   static constexpr uint64_t kAlign = 256;        // minUniformBufferOffsetAlignment is at most 256
 
   explicit Cache(Backing& backing) : backing_(backing) {}
@@ -280,31 +279,34 @@ class Cache {
     return false;
   }
 
-  // Once per frame: evicts idle entries (and, over budget or after an allocation failure, the least
-  // recently used ones down to 3/4 of the budget). Invalidates Entry pointers.
+  // Once per frame: looks at a few of the entries, in turn, so a cache with many of them costs the same every
+  // frame. Evicts the idle ones and, close to the budget or after an allocation failure, the ones not used
+  // lately. While that makes room, uploads that do not fit use the uncached path. Invalidates Entry pointers.
   void end_frame(uint64_t budgetBytes) {
-    const bool over = resident_ > budgetBytes || pressure_;
-    if (!over && frame_ - lastSweep_ < 64) return;
-    lastSweep_ = frame_;
-    pressure_ = false;
-    for (auto it = map_.begin(); it != map_.end();) {
-      Entry& x = it->second;
-      if (x.lastUse + kIdleFrames < frame_ && frame_ >= x.dynamicUntil) {
-        if (x.region.valid()) ++stats.evictions;
-        drop_region(x);
-        it = map_.erase(it);
-      } else ++it;
-    }
     const uint64_t target = budgetBytes / 4 * 3;
-    if (resident_ <= target && !over) return;
-    std::vector<std::pair<uint64_t, Entry*>> lru;
-    for (auto& [k, x] : map_)
-      if (x.region.valid() && x.lastUse < frame_) lru.push_back({x.lastUse, &x});
-    std::sort(lru.begin(), lru.end(), [](auto& a, auto& b) { return a.first < b.first; });
-    for (auto& [use, x] : lru) {
-      if (resident_ <= target) break;
-      ++stats.evictions;
-      drop_region(*x);
+    const bool over = resident_ > budgetBytes / 8 * 7 || pressure_;
+    const uint64_t keep = pressure_ ? kPressureFrames : kOverFrames;
+    pressure_ = false;
+    const size_t buckets = map_.bucket_count();
+    if (map_.empty() || !buckets) return;
+    std::vector<Key> idle;
+    for (size_t n = std::min<size_t>(buckets, over ? kSweepOver : kSweep); n; --n) {
+      const size_t b = size_t(sweep_++ % buckets);
+      for (auto it = map_.begin(b); it != map_.end(b); ++it) {
+        Entry& x = it->second;
+        if (x.lastUse + kIdleFrames < frame_ && frame_ >= x.dynamicUntil) {
+          idle.push_back(it->first);
+        } else if (over && resident_ > target && x.region.valid() && x.lastUse + keep < frame_) {
+          ++stats.evictions;
+          drop_region(x);
+        }
+      }
+    }
+    for (const Key& k : idle) {
+      auto it = map_.find(k);
+      if (it->second.region.valid()) ++stats.evictions;
+      drop_region(it->second);
+      map_.erase(it);
     }
   }
 
@@ -353,7 +355,7 @@ class Cache {
   Backing& backing_;
   std::unordered_map<Key, Entry, KeyHash> map_;
   std::atomic<uint32_t> epoch_{0};
-  uint64_t frame_ = 0, lastSweep_ = 0, resident_ = 0;
+  uint64_t frame_ = 0, sweep_ = 0, resident_ = 0;
   bool pressure_ = false;
 };
 

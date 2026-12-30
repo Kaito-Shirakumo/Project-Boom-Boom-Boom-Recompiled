@@ -33,7 +33,7 @@ struct VulkanBacking final : bufcache::Backing {
   std::vector<Buffer> blocks;
   std::vector<bufcache::RangeAllocator> allocators;
   VkMemoryPropertyFlags flags = 0;
-  uint64_t budget = 256ull << 20;
+  uint64_t budget = 512ull << 20;
   bool exhausted = false;
   bool allocate(uint64_t size, bufcache::Region& out) override {
     for (uint32_t i = 0; i < blocks.size(); ++i) {
@@ -94,10 +94,10 @@ State& state() {
     const auto f = p.memoryTypes[i].propertyFlags;
     if ((f & (hostFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) != (hostFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
       continue;
-    // a small BAR window (no resizable BAR) is shared with the driver: use at most half of it
-    const uint64_t heap = p.memoryHeaps[p.memoryTypes[i].heapIndex].size;
+    // a small BAR window (no resizable BAR) is shared with the driver and too small for the cache: use system
+    // memory, which the draws read over PCIe like the upload arena's
+    if (p.memoryHeaps[p.memoryTypes[i].heapIndex].size < (1ull << 30)) continue;
     b.flags = hostFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-    if (heap < (1ull << 30)) b.budget = std::min<uint64_t>(b.budget, heap / 2);
     break;
   }
   created->cache.keepShadow = buffer_cache_verify();  // verify() then never reads GPU memory
