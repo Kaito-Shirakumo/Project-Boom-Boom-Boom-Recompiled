@@ -234,13 +234,17 @@ int main() {
     assert(cache.entries() < before && cache.entries() >= 1);
     assert(use(cache, a, 4 * P) == kHit);
     backing.complete();
-    // over budget: the least recently used regions go first
+    // over budget: the regions not used lately go
     for (uint32_t i = 0; i < 30; i++) {
         cache.set_frame(++frame);
         use(cache, 0x800000 + i * 0x40000, 0x30000);
     }
-    cache.set_frame(++frame);
-    cache.end_frame(1 << 20);
+    // (a few entries per frame; the ones in use stay)
+    for (uint32_t i = 0; i < Cache::kOverFrames + 60; i++) {
+        cache.set_frame(++frame);
+        assert(use(cache, 0x800000 + 29 * 0x40000, 0x30000) == kHit);
+        cache.end_frame(1 << 20);
+    }
     assert(cache.resident_bytes() <= (1 << 20) / 4 * 3);
     assert(use(cache, 0x800000 + 29 * 0x40000, 0x30000) == kHit);  // the newest survived
     backing.complete();

@@ -75,7 +75,7 @@ for name in ("object","piece"):
 
 imgui = "runtime/third_party/imgui"
 flags = ["-std=c++20","-DNDEBUG","-DSONIC_BOOM","-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS","-DIMGUI_DISABLE_DEMO_WINDOWS","-O1","-w","-I"+str(headers),"-I"+imgui,"-I"+imgui+"/backends"]
-replacements = ["hle/system_stubs","gfx/display_modes","main","threads","background_shaders","game_languages","hle/coreinit_misc","hle/fs","hle/ax","mods/one_screen","gfx/vulkan/present","gfx/vulkan/backend","gfx/vulkan/shaders","gfx/vulkan/pipeline_worker","gfx/vulkan/surfaces","hle/coreinit_mem","gfx/vulkan/overlay_sdl","overlay/overlay","report_header"]
+replacements = ["hle/system_stubs","gfx/display_modes","main","threads","background_shaders","game_languages","hle/coreinit_misc","hle/fs","hle/ax","mods/one_screen","gfx/vulkan/present","gfx/vulkan/backend","gfx/vulkan/shaders","gfx/vulkan/pipeline_worker","gfx/vulkan/surfaces","gfx/vulkan/buffer_cache","hle/coreinit_mem","gfx/vulkan/overlay_sdl","overlay/overlay","report_header"]
 replacements.append("platform/input_sdl")
 runtime = replacements + ["platform/sonic_title","hle/sonic","hle/proc_ui"]
 gui = ["tools/installer/gui/setup_gui.cpp","tools/installer/gui/console_setup_win.cpp",
